@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Phone Tree Scout — Mapping</title>
+  <style>
+    :root { --bg: #0a0f0a; --surface: #111a11; --border: #253025; --text: #e8f0e8; --muted: #88a088; --accent: #4ade80; --red: #f87171; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 40px; max-width: 480px; width: 90%; text-align: center; }
+    h1 { font-size: 22px; margin-bottom: 8px; }
+    .company { color: var(--accent); font-size: 18px; font-weight: 600; margin-bottom: 16px; }
+    .status { color: var(--muted); font-size: 15px; margin-bottom: 20px; line-height: 1.5; }
+    .spinner { display: inline-block; width: 24px; height: 24px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin-bottom: 16px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .error { color: var(--red); }
+    .success { color: var(--accent); }
+    .note { font-size: 12px; color: var(--muted); margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="spinner" id="spinner"></div>
+    <h1>Phone Tree Scout</h1>
+    <div class="company" id="companyName">Loading...</div>
+    <div class="status" id="status">Starting phone tree mapping...</div>
+    <p class="note" id="note">A structured note will appear on the company record in about 2 minutes. You can close this tab.</p>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const phone = params.get('phone');
+    const companyId = params.get('companyId');
+    const companyName = params.get('companyName') || 'Unknown';
+    document.getElementById('companyName').textContent = companyName;
+
+    async function fireCall() {
+      const statusEl = document.getElementById('status');
+      const spinnerEl = document.getElementById('spinner');
+      const noteEl = document.getElementById('note');
+
+      if (!phone || !companyId) {
+        statusEl.className = 'status error';
+        statusEl.textContent = 'Missing phone number or company ID.';
+        spinnerEl.style.display = 'none';
+        noteEl.textContent = '';
+        return;
+      }
+
+      try {
+        const res = await fetch('/twilio/auto-map', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ companyId })
+        });
+
+        const data = await res.json();
+
+        if (data.status === 'calling') {
+          statusEl.className = 'status success';
+          statusEl.textContent = 'Scout is calling ' + companyName + ' now. A phone tree map will appear on the company record in about 2 minutes.';
+          spinnerEl.style.display = 'none';
+        } else if (data.status === 'queued') {
+          statusEl.className = 'status';
+          statusEl.textContent = 'Outside business hours. Scout will call ' + companyName + ' during business hours automatically.';
+          spinnerEl.style.display = 'none';
+        } else if (data.status === 'skipped') {
+          statusEl.className = 'status error';
+          statusEl.textContent = 'No phone number found on this company record.';
+          spinnerEl.style.display = 'none';
+          noteEl.textContent = '';
+        } else if (data.error) {
+          statusEl.className = 'status error';
+          statusEl.textContent = 'Error: ' + data.error;
+          spinnerEl.style.display = 'none';
+          noteEl.textContent = '';
+        }
+      } catch (err) {
+        statusEl.className = 'status error';
+        statusEl.textContent = 'Connection error. The server may be waking up — try again in 30 seconds.';
+        spinnerEl.style.display = 'none';
+        noteEl.textContent = '';
+      }
+    }
+
+    fireCall();
+  </script>
+</body>
+</html>
